@@ -1,10 +1,12 @@
-from env_RL_wrapper import SystemWrapper
+from pathlib import Path
+
+from tradeoff.util.env_RL_wrapper import SystemWrapper
 from stable_baselines3 import PPO
 
 """
 Trains the RL model on the provided configuration, infinitely generates jobs to present the model with
 """
-jobs_file = "job_sets\\rl_train_js1.txt"
+jobs_file = str(Path("job_sets") / "rl_train_js1.txt")
 startup_duration = 1
 
 max_reward_ratio = 10
@@ -15,10 +17,10 @@ max_containers = 100
 reward_ratio = reward_ratio_granularity
 while reward_ratio < max_reward_ratio:
     model_name = "rl_rr" + str(round(reward_ratio, 3)) +  "_max100"
-    model_file = "model_data\\" + model_name
+    model_file = (Path("model_data") / model_name).as_posix()
 
     env = SystemWrapper(startup_duration=startup_duration, jobs_file=jobs_file, max_containers=max_containers, reward_cost_ratio=1,
-                        complex_job_config_file_name="job_config\\rl_train_continuous_js1.txt")
+                        complex_job_config_file_name=str(Path("job_config") / "rl_train_continuous_js1.txt"))
 
     model = PPO("MlpPolicy", env, verbose=0)
     model.learn(total_timesteps=400000)
@@ -29,7 +31,7 @@ while reward_ratio < max_reward_ratio:
     class_name = "RL"
     model_config = ",".join([module_name, class_name, model_file, str(max_containers)])
 
-    model_config_file = "model_config\\" + model_name + ".txt"
+    model_config_file = Path("model_config") / f"{model_name}.txt"
     with open(model_config_file, "w") as f:
         f.write(model_config)
 

@@ -1,56 +1,64 @@
-# Tradeoff Research: Online Scheduling in Serverless Systems
+# Simulator guide
 
-Research code for studying the tradeoff between infrastructure cost and job response time in serverless computing systems. The project implements scheduling policies and a discrete-event simulator for comparing how those policies perform under different workloads and parameter settings.
+Run commands here, in the directory containing `pyproject.toml`. See the [project overview](../README.md) for the research question, paper and citation.
 
-**Associated publication:** Grady Thompson, Mohammad Shahrad, and Sathish Gopalakrishnan, *Job Scheduling in Serverless Systems: Cost and Response Time Tradeoffs*, ICDCN 2026. [Paper (DOI)](https://doi.org/10.1145/3772290.3772308).
+## Install
 
-## Research question
+Use Python 3.11. For the simulator, create and activate a virtual environment.
 
-Activating more containers can reduce the time jobs spend waiting, but increases infrastructure cost. Using fewer containers saves resources, but may increase response times. The associated paper develops and analyzes online scheduling algorithms for managing this tradeoff and establishes theoretical performance guarantees.
-
-This repository provides a simulation environment for exploring the behavior of different scheduling policies. It models job releases, execution durations, container startup delays, job assignments, container activation and termination, and the resulting cost and delays. Theoretical proofs are contained in the paper rather than in this repository.
-
-## Implementation
-
-The main components are:
-
-| Location | Purpose |
-| --- | --- |
-| [`tradeoff/schedulers/`](tradeoff/schedulers/) | Implementations of FIFO, KJD1, KJD2, UJD1, and UJD2 scheduling policies |
-| [`tradeoff/system/controller.py`](tradeoff/system/controller.py) | Coordinates the discrete-event simulation |
-| [`tradeoff/system/simulated_system.py`](tradeoff/system/simulated_system.py) | Simulates container execution and associated costs |
-| [`tradeoff/results/`](tradeoff/results/) | Tools for recording and analyzing simulation results |
-| [`model_config/`](model_config/) | Scheduler configurations and parameter settings |
-| [`job_sets/`](job_sets/) | Input workloads |
-| [`result_data/`](result_data/) | Stored outputs from simulation experiments |
-| [`tests/`](tests/) | Existing test inputs, expected outputs, and test scripts |
-
-The repository also includes an exploratory reinforcement-learning scheduling component. This is separate from the online scheduling algorithms studied in the associated publication.
-
-## Running a simulation
-
-The project uses Python 3.11+ and Poetry. From the directory containing `pyproject.toml`, install dependencies:
-
-```bash
-poetry install
+```sh
+python -m venv .venv
 ```
 
-On **Windows**, an example invocation is:
+On Linux or macOS, run `source .venv/bin/activate`. In Windows PowerShell, run `.venv\Scripts\Activate.ps1`.
 
-```bash
-poetry run python -m tradeoff.run FIFO_c10 js2 1
+```sh
+python -m pip install -r requirements-simulator.txt
 ```
 
-This selects the FIFO configuration (`model_config/FIFO_c10.txt`), job set (`job_sets/js2.txt`), and startup duration (`1`). The output is written to `result_data/FIFO_c10_js2.txt`.
+The lightweight installation covers FIFO, KJD, UJD, tests and plots. For PPO and batch runs that include PPO, use `poetry install` with Poetry 2 and the committed lockfile. In that environment, prefix the Python commands with `poetry run`. Use only trusted configurations and model files. Configurations select Python modules dynamically.
 
-**Portability note:** The current entry point, `tradeoff/run.py`, constructs paths using Windows-style backslashes. Running this command on macOS or Linux may require adapting those paths. The command above has not been independently verified in every environment.
+## Run one policy
 
-## Evaluating results
+```sh
+python -m tradeoff.run FIFO_c10 js2 1 --output-dir runs
+python -m tradeoff.run KJD2_e0.7 js2 1 --output-dir runs
+```
 
-For each workload and policy configuration, the simulator records total container cost and job-level queue delays. Container cost represents cumulative active-container time; queue delay is calculated from a job's completion time, release time, and execution duration.
+The positional arguments select a [configuration](model_config/), a [job set](job_sets/) and a startup duration in simulation time units. Omit the input file extensions. The first command uses up to ten FIFO containers and a one-unit startup delay.
 
-These outputs make it possible to compare policies under consistent workload assumptions and investigate how policy parameters affect cost and responsiveness. The repository contains example results and plotting utilities. Simulation results complement, but do not establish, the theoretical guarantees proved in the paper.
+Results go to `runs/<configuration>_<job_set>.txt`. The header records cumulative container time. Each row contains a job ID and its delay, including time spent waiting for startup. Preserve leading zeros in identifiers. Compare jobs by ID because output order follows the simulator.
 
-## Scope
+**Use an explicit output directory.** Both commands retain the original default of `result_data/` when `--output-dir` is omitted. Matching filenames are overwritten. Startup duration is absent from the filename, so use separate directories for different durations.
 
-This is academic research software, not a production scheduling system. The code was written to support exploration and experimental evaluation of scheduling policies. For formal model assumptions, theoretical guarantees, and proofs, see the associated publication.
+To run all configurations with the full Poetry installation, use `poetry run python -m tradeoff.run_all js2 1 --output-dir runs`.
+
+## Test the simulator
+
+```sh
+python -m unittest discover -s tests/test_scripts -v
+```
+
+The tests run FIFO, KJD1, KJD2, UJD1 and UJD2 on small [reference workloads](tests/job_sets/). They compare cost and every job delay with the [original expectations](tests/expected/). They also check a full FIFO workload, an idle gap, distinct text IDs, duplicate detection and a separate output directory. Test outputs live in temporary directories.
+
+The [CI workflow](../.github/workflows/simulator.yml) targets Linux and Windows with Python 3.11. It installs the core package, runs the tests and example, renders the comparison and checks that tracked files remain unchanged. PPO training is outside this suite.
+
+## Regenerate the figure
+
+```sh
+python -m tradeoff.results.comparison --output runs/comparison.svg
+```
+
+The [plotting code](tradeoff/results/comparison.py) reads 37 archived schedules for `js2`. It checks the job IDs against the workload, extracts cost and maximum delay, and repeats the same FIFO point in each panel. The [published figure](../docs/comparison.svg) can be rebuilt directly from these files.
+
+## Reproducibility
+
+The small reference cases check exact outcomes. Larger simulations can produce different schedules on repeated runs. The simulator uses sets of container objects, so traversal order can affect which container receives a job when choices tie. Compare a new run with the archived measurements before drawing conclusions. No scheduling or tie-breaking rule was changed for this cleanup.
+
+The repository preserves the original workloads, outputs and trained models. The paper contains the formal performance analysis. The plotted maximum queue delay is a workload statistic.
+
+## Exploratory reinforcement learning
+
+The [training script](tradeoff/util/RL_train_all.py) uses Stable-Baselines3 PPO and a [custom environment](tradeoff/util/env_RL_wrapper.py). It requests 400,000 training steps per model. Although filenames vary by reward ratio, the current batch script passes a fixed reward cost ratio of 1 to the environment. Filenames alone cannot establish which settings produced the archived models.
+
+Training writes models and configurations. Use a separate working copy before retraining. The standalone `RL_train_test` experiment also expects its own model and configuration when run in evaluation mode. The lightweight example requires neither.

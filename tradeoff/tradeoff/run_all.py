@@ -1,27 +1,21 @@
+"""Run every scheduler configuration, including the saved PPO models."""
+
 import argparse
-from tradeoff.system.controller import Controller
-import os
+from pathlib import Path
 
-parser = argparse.ArgumentParser()
-parser.add_argument("job_set", help="Name of job set (<job set folder>\\<job_set>.txt")
-parser.add_argument("startup_time", help="Startup time of the system")
-args = parser.parse_args()
+from tradeoff.run import simulate
 
-startup_time = int(args.startup_time)
-job_set = args.job_set
 
-model_config_folder = "model_config"
-job_set_folder = "job_sets"
-results_folder = "result_data"
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("job_set", help="Workload name without .txt")
+    parser.add_argument("startup_time", type=int, help="Container startup duration")
+    parser.add_argument("--output-dir", type=Path, default=Path("result_data"),
+                        help="Destination (default result_data, overwrites matching files)")
+    args = parser.parse_args()
+    for config in sorted(Path("model_config").glob("*.txt")):
+        print(simulate(config, args.job_set, args.startup_time, args.output_dir))
 
-model_names = [os.path.splitext(f)[0] for f in os.listdir(model_config_folder) if os.path.isfile(os.path.join(model_config_folder, f))]
-for model_name in model_names:
-    print("Running", model_name)
-    model_config_file = model_config_folder + "/" + model_name + ".txt"
-    jobs_file = job_set_folder + "/" + job_set + ".txt"
-    results_file = results_folder + "/" + model_name + "_" + job_set + ".txt"
 
-    controller = Controller(startup_duration=startup_time, model_config_file=model_config_file, jobs_file=jobs_file, results_file=results_file)
-    controller.control_loop()
-
-    print("Complete")
+if __name__ == "__main__":
+    main()
