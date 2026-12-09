@@ -227,9 +227,5 @@ Args:
     file_name: the name of the file
 """
 def jobs_from_file(file_name:str)->list[Job]:
-    jobs:list[Job] = []
-    file:typing.TextIO = open(file_name, "r")
-    for line in file.readlines():
-        job:Job = job_from_string(line)
-        jobs.append(job)
-    return jobs
+    with open(file_name, "r") as file:
+        return [job_from_string(line) for line in file]
